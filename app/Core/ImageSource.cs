@@ -4,61 +4,69 @@ using System.Text.Json;
 
 namespace OmarchyArmInstaller.Core;
 
-/// An installer image on GitHub: parts that join into one ISO, and its SHA-256.
-public sealed record ReleasedImage(string Tag, string IsoName, IReadOnlyList<(string Name, string Url, long Size)> Parts,
-    string ChecksumUrl)
-{
-    public long Size => Parts.Sum(p => p.Size);
-}
+/// Omarchy's Snapdragon ISO for one release, and where its SHA-256 is.
+public sealed record ReleasedImage(string Version, string IsoName, string Url, long Size, string ChecksumUrl);
 
-/// Finds and downloads the installer from the image repository's releases.
-/// GitHub limits a release asset to 2 GiB, so the ISO is published in
-/// .part-aa, .part-ab, ... pieces beside a .sha256 of the whole image.
+/// Finds and downloads Omarchy's official Snapdragon ISO. Each Omarchy
+/// release (github.com/omacom/omarchy) publishes omarchy-<version>-snapdragon.iso
+/// on iso.omarchy.org, with a .sha256 beside it.
 public static class ImageSource
 {
     /// Where this app lives: its releases and issues.
     public const string Repository = "turbineBMW/omarchy-arm-installer";
-    /// Where the installer image is published, for this app and every model
-    /// installer made from omarchy-arm-installer-recipes.
-    public const string ImageRepository = "turbineBMW/omarchy-arm-images";
-    const string TagPrefix = "installer-";
+    /// Omarchy's releases, whose latest version names the ISO.
+    const string ReleaseRepository = "omacom/omarchy";
+    public const string IsoHost = "https://iso.omarchy.org/";
 
     static readonly HttpClient Http = CreateClient();
 
     static HttpClient CreateClient()
     {
         var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("OmarchyArmInstaller", "1.0"));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("OmarchyArmInstaller",
+            Log.Version.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-') ? Log.Version : "0"));
         return client;
     }
 
+    /// How many releases back to look for one with a Snapdragon ISO: a new
+    /// release can be tagged before its ISO is uploaded.
+    const int ReleasesToTry = 5;
+
+    /// The newest stable release's Snapdragon ISO, or null when none of the
+    /// last few releases has one.
     public static async Task<ReleasedImage?> FindLatestAsync(CancellationToken ct)
     {
-        using var response = await Http.GetAsync($"https://api.github.com/repos/{ImageRepository}/releases?per_page=30", ct);
-        response.EnsureSuccessStatusCode();
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        foreach (var release in document.RootElement.EnumerateArray())
+        var versions = new List<string>();
+        using (var response = await Http.GetAsync($"https://api.github.com/repos/{ReleaseRepository}/releases?per_page=30", ct))
         {
-            var tag = release.GetProperty("tag_name").GetString() ?? "";
-            if (!tag.StartsWith(TagPrefix) || release.GetProperty("draft").GetBoolean()) continue;
+            response.EnsureSuccessStatusCode();
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            foreach (var release in document.RootElement.EnumerateArray())
+            {
+                if (release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean()) continue;
+                var version = (release.GetProperty("tag_name").GetString() ?? "").TrimStart('v');
+                if (version.Length > 0) versions.Add(version);
+            }
+        }
 
-            var assets = release.GetProperty("assets").EnumerateArray()
-                .Select(a => (Name: a.GetProperty("name").GetString() ?? "",
-                              Url: a.GetProperty("browser_download_url").GetString() ?? "",
-                              Size: a.GetProperty("size").GetInt64()))
-                .ToList();
-            var checksum = assets.FirstOrDefault(a => a.Name.EndsWith(".iso.sha256"));
-            if (checksum.Name is null or "") continue;
-            var isoName = checksum.Name[..^".sha256".Length];
-            var parts = assets.Where(a => a.Name.StartsWith(isoName + ".part-")).OrderBy(a => a.Name, StringComparer.Ordinal).ToList();
-            if (parts.Count == 0) continue;
-            return new ReleasedImage(tag, isoName, parts, checksum.Url);
+        foreach (var version in versions.Take(ReleasesToTry))
+        {
+            var name = $"omarchy-{version}-snapdragon.iso";
+            var url = IsoHost + name;
+            using var head = await Http.SendAsync(new HttpRequestMessage(HttpMethod.Head, url), ct);
+            if (head.IsSuccessStatusCode && head.Content.Headers.ContentLength is { } size)
+                return new ReleasedImage(version, name, url, size, url + ".sha256");
+            Log.Info($"No Snapdragon ISO for Omarchy {version} ({(int)head.StatusCode})");
         }
         return null;
     }
 
-    /// Downloads and joins the parts into <destination>, then checks the whole
-    /// image against the published SHA-256. A finished, matching file is reused.
+    /// Whether a file name is one of Omarchy's Snapdragon ISOs.
+    public static bool IsSnapdragonIso(string path) =>
+        System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path), @"^omarchy-.+-snapdragon\.iso$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// Downloads the ISO to <destination> and checks it against the published
+    /// SHA-256. A finished, matching file is reused.
     public static async Task DownloadAsync(ReleasedImage image, string destination, IProgress<double> progress, CancellationToken ct)
     {
         var expected = await ReadExpectedChecksumAsync(image.ChecksumUrl, ct);
@@ -74,19 +82,16 @@ public static class ImageSource
         var buffer = new byte[1 << 20];
         await using (var output = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, true))
         {
-            foreach (var part in image.Parts)
+            using var response = await Http.GetAsync(image.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+            response.EnsureSuccessStatusCode();
+            await using var input = await response.Content.ReadAsStreamAsync(ct);
+            int read;
+            while ((read = await input.ReadAsync(buffer, ct)) > 0)
             {
-                using var response = await Http.GetAsync(part.Url, HttpCompletionOption.ResponseHeadersRead, ct);
-                response.EnsureSuccessStatusCode();
-                await using var input = await response.Content.ReadAsStreamAsync(ct);
-                int read;
-                while ((read = await input.ReadAsync(buffer, ct)) > 0)
-                {
-                    await output.WriteAsync(buffer.AsMemory(0, read), ct);
-                    hash.AppendData(buffer, 0, read);
-                    done += read;
-                    progress.Report((double)done / image.Size);
-                }
+                await output.WriteAsync(buffer.AsMemory(0, read), ct);
+                hash.AppendData(buffer, 0, read);
+                done += read;
+                progress.Report((double)done / image.Size);
             }
         }
         var actual = Convert.ToHexStringLower(hash.GetHashAndReset());

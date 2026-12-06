@@ -130,7 +130,7 @@
             <Button Classes="choice" Click="StartInstall">
               <StackPanel Spacing="6">
                 <TextBlock Text="Make an Omarchy USB stick" FontWeight="Bold" />
-                <TextBlock Classes="dim body" Text="A stick that installs Omarchy on this laptop and carries its firmware from Windows, so BitLocker can stay on and Windows can stay next to Omarchy." />
+                <TextBlock Classes="dim body" Text="Writes Omarchy's Snapdragon installer to a USB stick, and gets Windows ready for it to install next to or in place of Windows." />
               </StackPanel>
             </Button>
             <Button Classes="choice" Click="StartReport">
@@ -211,7 +211,7 @@
 
         <!-- This computer -->
         <StackPanel Classes="step" IsVisible="{Binding IsMachineStep}">
-          <TextBlock Classes="body" Text="This makes a USB stick that installs Omarchy on this computer. It carries the firmware Linux needs from this computer's own Windows, so BitLocker can stay on, and Windows can stay next to Omarchy or make way for it." />
+          <TextBlock Classes="body" Text="This makes a USB stick with Omarchy's own Snapdragon installer, and gets Windows ready for it. Windows can stay next to Omarchy or make way for it." />
           <StackPanel Spacing="6" IsVisible="{Binding Busy}">
             <TextBlock Text="{Binding ProgressText}" Classes="dim" />
             <ProgressBar IsIndeterminate="True" />
@@ -235,31 +235,9 @@
                   IsVisible="{Binding !Busy}" HorizontalAlignment="Left" />
         </StackPanel>
 
-        <!-- Firmware -->
-        <StackPanel Classes="step" IsVisible="{Binding IsFirmwareStep}">
-          <TextBlock Classes="body" Text="Graphics, sound, sensors, Wi-Fi and the battery gauge need firmware that only Windows has. These files are copied from this computer's drivers onto the stick. Nothing is uploaded, unless you choose to send them at the end." />
-          <ItemsControl ItemsSource="{Binding Firmware}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="core:FirmwarePackage">
-                <Border Classes="panel" Margin="0,0,0,6">
-                  <StackPanel Spacing="4">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                      <TextBlock Text="&#xf00c;" Classes="ok" IsVisible="{Binding Complete}" />
-                      <TextBlock Text="&#xf00d;" Classes="notok" IsVisible="{Binding !Complete}" />
-                      <TextBlock Text="{Binding Label}" />
-                    </StackPanel>
-                    <TextBlock Text="{Binding Details}" Classes="dim" FontSize="12" Margin="22,0,0,0" TextWrapping="Wrap" />
-                  </StackPanel>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <TextBlock Classes="dim body" FontSize="12" Text="{Binding FirmwareSummary}" />
-        </StackPanel>
-
         <!-- Installer -->
         <StackPanel Classes="step" IsVisible="{Binding IsInstallerStep}">
-          <TextBlock Classes="body" Text="The Omarchy installer for Arm laptops: Omarchy as it comes, able to read the firmware this tool puts on the stick." />
+          <TextBlock Classes="body" Text="Omarchy's Snapdragon ISO, from iso.omarchy.org: the same installer Omarchy publishes with each release. It is checked against its published SHA-256 as it downloads. It carries Omarchy's firmware packages, and installs this laptop's; only for a laptop without one does it copy the firmware out of Windows' drivers." />
           <Border Classes="panel">
             <DockPanel>
               <Button DockPanel.Dock="Right" Classes="primary" Content="Download" Click="Download" IsEnabled="{Binding CanDownload}" />
@@ -275,6 +253,7 @@
             <ProgressBar Value="{Binding Progress}" Maximum="1" />
           </StackPanel>
           <TextBlock Classes="body" Text="{Binding ImageText}" />
+          <TextBlock Classes="body warn" Text="{Binding ImageWarning}" IsVisible="{Binding ImageUnexpected}" />
         </StackPanel>
 
         <!-- USB stick -->
@@ -321,18 +300,29 @@
           <Border Classes="panel" Margin="30,0,0,0" IsVisible="{Binding ReplaceWindows}" BorderBrush="{StaticResource WarnBrush}">
             <StackPanel Spacing="10">
               <TextBlock Text="You are about to wipe Windows" FontWeight="Bold" Foreground="{StaticResource WarnBrush}" />
-              <TextBlock Classes="body" Text="The firmware this stick is about to carry comes out of Windows' own drivers. Nobody may redistribute it, so we can't hand you a copy later, and on some laptops reinstalling Windows is the only other way to get it back." />
-              <TextBlock Classes="body" Text="Keep this stick safe after the install, or copy its OMARCHY_FW folder somewhere you keep backups. It is what a reinstall or a rescue of Omarchy needs." />
+              <TextBlock Classes="body" Text="Omarchy's installer erases the whole disk, with everything on it. Copy anything you want to keep somewhere else first." />
+              <TextBlock Classes="body" Text="{Binding ReplaceFirmwareNote}" />
             </StackPanel>
           </Border>
 
-          <Border Classes="panel" IsVisible="{Binding BitLocker.On}" BorderBrush="{StaticResource WarnBrush}">
+          <Border Classes="panel" IsVisible="{Binding BitLocker.Encrypted}" BorderBrush="{StaticResource WarnBrush}">
             <StackPanel Spacing="10">
               <TextBlock Text="BitLocker is on" FontWeight="Bold" Foreground="{StaticResource WarnBrush}" />
-              <TextBlock Classes="body" Text="Omarchy needs Secure Boot off, and Windows may then ask for its recovery key. The installer pauses BitLocker for the next three starts, but keep the key safe in case: save it somewhere other than this computer and the stick." />
+              <TextBlock Classes="body" Text="{Binding BitLockerStatus}" />
+              <TextBlock Classes="body" Text="You can still make the stick. While C: stays encrypted, though:" />
+              <TextBlock Classes="dim body" Text="· Omarchy's installer won't put Omarchy in the free space next to Windows. Pausing BitLocker is not enough: C: has to be decrypted.&#10;· On a laptop Omarchy has no firmware package for, the installer can't copy the firmware out of Windows, so graphics, sound and the battery gauge may not work.&#10;· Installing on another drive, or replacing Windows on a laptop Omarchy has a firmware package for, works as it is." />
+              <TextBlock Text="To turn BitLocker off" FontWeight="Bold" Margin="0,4,0,0" />
+              <TextBlock Classes="dim body" Text="1  Open Settings, Privacy &amp; security, Device encryption, and turn it off. On Windows Pro, use Manage BitLocker in Control Panel and choose Turn off BitLocker.&#10;2  Wait until C: has finished decrypting. Windows keeps working meanwhile.&#10;3  Come back here and choose Check again." />
+              <Button Content="Check again" Click="CheckWindows" IsEnabled="{Binding !Busy}" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="panel" IsVisible="{Binding ShowRecoveryKey}">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Save the recovery key" FontWeight="Bold" />
+              <TextBlock Classes="body" Text="Omarchy needs Secure Boot off, and while C: is encrypted, Windows may then ask for its recovery key. If protection is on, the creator pauses BitLocker for the next three starts, but keep the key safe in case: save it somewhere other than this computer and the stick." />
               <SelectableTextBlock Text="{Binding RecoveryKeys}" FontSize="16" />
               <Button Content="Save the recovery key…" Click="SaveKey" HorizontalAlignment="Left" />
-              <CheckBox IsChecked="{Binding KeySaved}" Content="I have saved my recovery key" />
             </StackPanel>
           </Border>
         </StackPanel>
@@ -370,7 +360,7 @@
               <TextBlock Classes="body" Text="3  In Omarchy's installer, choose where Omarchy goes: the free space next to Windows, another drive, or the whole disk to replace Windows." />
             </StackPanel>
           </Border>
-          <TextBlock Classes="dim body" Text="Omarchy reads this computer's firmware from the stick while it installs; nothing else is needed." />
+          <TextBlock Classes="body" Text="{Binding FirmwareNote}" Classes.dim="{Binding !FirmwareNoteWarns}" Classes.warn="{Binding FirmwareNoteWarns}" />
           <Border Classes="panel" IsVisible="{Binding ShowFirmware}">
             <StackPanel Spacing="8">
               <TextBlock Text="Help get this laptop's firmware into Linux" FontWeight="Bold" IsVisible="{Binding AskFirmware}" />

@@ -71,20 +71,34 @@ public sealed class WindowsPlatform : IPlatform
     {
         var json = PowerShell(EncryptableC + """
 
-            if (-not $v) { '{"on":false,"keys":[]}'; return }
+            if (-not $v) { '{"on":false,"percent":0,"conversion":0,"keys":[]}'; return }
             $status = (Invoke-CimMethod -InputObject $v -MethodName GetProtectionStatus).ProtectionStatus
+            $c = Invoke-CimMethod -InputObject $v -MethodName GetConversionStatus
+            $percent = $c.EncryptionPercentage
             $ids = (Invoke-CimMethod -InputObject $v -MethodName GetKeyProtectors -Arguments @{ KeyProtectorType = [uint32]3 }).VolumeKeyProtectorID
             $keys = @(foreach ($id in $ids) {
               [pscustomobject]@{ id = $id; password = (Invoke-CimMethod -InputObject $v -MethodName GetKeyProtectorNumericalPassword -Arguments @{ VolumeKeyProtectorID = $id }).NumericalPassword }
             })
-            [pscustomobject]@{ on = ($status -eq 1); keys = $keys } | ConvertTo-Json -Depth 3
+            [pscustomobject]@{ on = ($status -eq 1); percent = $percent; conversion = $c.ConversionStatus; keys = $keys } | ConvertTo-Json -Depth 3
             """, "Reading BitLocker on C:");
         using var doc = JsonDocument.Parse(json);
         var keys = doc.RootElement.GetProperty("keys");
         var list = keys.ValueKind == JsonValueKind.Array
             ? keys.EnumerateArray().Select(k => (k.GetProperty("id").GetString() ?? "", k.GetProperty("password").GetString() ?? "")).ToList()
             : [];
-        return new BitLockerState(doc.RootElement.GetProperty("on").GetBoolean(), list);
+        // Fully decrypted is 0%; anything else is still encrypted, paused or decrypting.
+        var percent = doc.RootElement.TryGetProperty("percent", out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt32() : 0;
+        var on = doc.RootElement.GetProperty("on").GetBoolean();
+        // ConversionStatus: 0 fully decrypted, 1 fully encrypted, 2 encrypting,
+        // 3 decrypting, 4 encryption paused, 5 decryption paused.
+        var conversion = (doc.RootElement.TryGetProperty("conversion", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 0) switch
+        {
+            2 => BitLockerConversion.Encrypting,
+            3 => BitLockerConversion.Decrypting,
+            4 or 5 => BitLockerConversion.Paused,
+            _ => BitLockerConversion.Done,
+        };
+        return new BitLockerState(on, on || percent > 0, percent, conversion, list);
     }, ct);
 
     public Task SuspendBitLockerAsync(int reboots, CancellationToken ct) => Task.Run(() =>
@@ -282,28 +296,6 @@ public sealed class WindowsPlatform : IPlatform
             throw new IOException("The stick did not keep what was written to it. Try another USB stick.");
         Log.Info("Read back intact");
     }
-
-    public Task<string> MountFirmwareVolumeAsync(UsbDisk disk, CancellationToken ct) => Task.Run(() =>
-    {
-        // Windows takes a moment to find the partitions the image brought.
-        var root = PowerShell($$"""
-            for ($i = 0; $i -lt 30; $i++) {
-              $part = Get-Partition -DiskNumber {{disk.Number}} -ErrorAction SilentlyContinue |
-                Where-Object { (Get-Volume -Partition $_ -ErrorAction SilentlyContinue).FileSystemLabel -eq 'OMARCHY_FW' } |
-                Select-Object -First 1
-              if ($part) { break }
-              Update-Disk -Number {{disk.Number}}
-              Start-Sleep -Seconds 1
-            }
-            if (-not $part) { throw "The written stick has no OMARCHY_FW partition; is the image from this project?" }
-            if (-not $part.DriveLetter -or $part.DriveLetter -eq [char]0) {
-              $part | Add-PartitionAccessPath -AssignDriveLetter
-              $part = Get-Partition -DiskNumber {{disk.Number}} -PartitionNumber $part.PartitionNumber
-            }
-            "$($part.DriveLetter):\"
-            """, "Finding the stick's OMARCHY_FW volume").Trim();
-        return root;
-    }, ct);
 
     public Task EjectAsync(UsbDisk disk, CancellationToken ct) => Task.Run(() =>
     {
