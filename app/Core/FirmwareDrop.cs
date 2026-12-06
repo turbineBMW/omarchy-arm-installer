@@ -8,8 +8,8 @@ using OmarchyArmInstaller.Core.Hardware;
 
 namespace OmarchyArmInstaller.Core;
 
-/// Sends the firmware the stick takes, when its owner asks, to Are we ARM
-/// yet's private store. Nothing there is published: the files are what it
+/// Sends the firmware in this computer's drivers, when its owner asks, to
+/// Are we ARM yet's private store. Nothing there is published: the files are what it
 /// takes to ask the maker to put them in linux-firmware. Files go by SHA-256,
 /// so the store first says which ones it lacks and only those are sent; the
 /// list of every file with its driver package comes last, and the store

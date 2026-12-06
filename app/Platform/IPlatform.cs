@@ -7,8 +7,21 @@ public sealed record UsbDisk(int Number, string Model, long Size, string Serial)
     public string Description => $"{Model.Trim()}  ·  {Size / 1e9:0.#} GB  ·  disk {Number}";
 }
 
-/// BitLocker on C:. Recovery keys are the 48-digit numerical passwords.
-public sealed record BitLockerState(bool On, IReadOnlyList<(string Id, string Password)> RecoveryKeys);
+/// BitLocker on C:. On is protection on: Windows asks for the recovery key
+/// when the firmware's security settings change. Encrypted is any part of C:
+/// still encrypted, paused or not, which Omarchy's installer can neither read
+/// nor install next to; EncryptedPercent is how much, and Conversion says
+/// whether Windows is encrypting or decrypting it now. Recovery keys are the
+/// 48-digit numerical passwords.
+public sealed record BitLockerState(bool On, bool Encrypted, int EncryptedPercent, BitLockerConversion Conversion,
+    IReadOnlyList<(string Id, string Password)> RecoveryKeys)
+{
+    public static readonly BitLockerState None = new(false, false, 0, BitLockerConversion.Done, []);
+}
+
+/// What Windows is doing to the volume: GetConversionStatus's ConversionStatus,
+/// folded to what the installer needs to say.
+public enum BitLockerConversion { Done, Encrypting, Decrypting, Paused }
 
 /// C: and the largest stretch of unallocated space on its disk, where Omarchy
 /// installs next to Windows. The user makes that space in Disk Management.
@@ -43,9 +56,6 @@ public interface IPlatform
 
     /// Erases the disk and writes the image to it sector by sector.
     Task WriteImageAsync(string image, UsbDisk disk, IProgress<double> progress, CancellationToken ct);
-
-    /// The written image's OMARCHY_FW volume, mounted where it can be written.
-    Task<string> MountFirmwareVolumeAsync(UsbDisk disk, CancellationToken ct);
 
     Task EjectAsync(UsbDisk disk, CancellationToken ct);
 }

@@ -27,13 +27,12 @@ public sealed record LogLine(string Text, bool Ok, bool Failed = false)
 
 public sealed class MainViewModel : INotifyPropertyChanged
 {
-    public enum Steps { Start, Machine, Firmware, Installer, Stick, Windows, Create, Done, Collect, Share }
+    public enum Steps { Start, Machine, Installer, Stick, Windows, Create, Done, Collect, Share }
 
     static readonly Dictionary<Steps, string> Titles = new()
     {
         [Steps.Start] = "What would you like to do?",
         [Steps.Machine] = "This computer",
-        [Steps.Firmware] = "Firmware",
         [Steps.Installer] = "Installer",
         [Steps.Stick] = "USB stick",
         [Steps.Windows] = "Windows",
@@ -44,7 +43,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     };
 
     /// The two things the tool does, each its own run of steps.
-    static readonly Steps[] InstallFlow = [Steps.Machine, Steps.Firmware, Steps.Installer, Steps.Stick, Steps.Windows, Steps.Create, Steps.Done];
+    static readonly Steps[] InstallFlow = [Steps.Machine, Steps.Installer, Steps.Stick, Steps.Windows, Steps.Create, Steps.Done];
     static readonly Steps[] ReportFlow = [Steps.Collect, Steps.Share];
 
     readonly IPlatform platform;
@@ -85,7 +84,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public bool IsStartStep => Current == Steps.Start;
     public bool IsMachineStep => Current == Steps.Machine;
-    public bool IsFirmwareStep => Current == Steps.Firmware;
     public bool IsInstallerStep => Current == Steps.Installer;
     public bool IsStickStep => Current == Steps.Stick;
     public bool IsWindowsStep => Current == Steps.Windows;
@@ -108,10 +106,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanGoNext => !Busy && Current switch
     {
         Steps.Machine => MachineOk,
-        Steps.Firmware => FirmwareOk && FirmwareSize <= StickRoom,
         Steps.Installer => ImagePath is not null,
         Steps.Stick => SelectedDisk is not null,
-        Steps.Windows => !BitLocker.On || KeySaved,
+        // Advice only: the stick may be for later, and Omarchy's installer
+        // makes its own checks when it runs.
+        Steps.Windows => true,
         Steps.Collect => Report is not null,
         _ => false,
     };
@@ -233,40 +232,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
             MachineNote = !supported
                 ? "Omarchy cannot start on this model yet: Linux needs a device tree for it, written by hand. " +
                   "Share a hardware report, and the people who write them have what they need."
-                : "Omarchy installs as it comes, with this computer's firmware. Not every part may work yet.";
+                : "Linux has a device tree for this model, so Omarchy's Snapdragon installer can start on it. Not every part may work yet.";
         });
     }
 
     public async Task SwitchToReportAsync() => await StartAsync(report: true);
 
-    // ---------- Firmware ----------
-
-    /// The stick's OMARCHY_FW partition, less what FAT32 and slack take.
-    const long StickRoom = 1000L * 1000 * 1000;
-
-    public ObservableCollection<FirmwarePackage> Firmware { get; } = [];
-    public bool FirmwareOk => Firmware.Count > 0 && Firmware.All(p => p.Complete);
-    public long FirmwareSize => FirmwareCollector.Size(Firmware);
-    public string FirmwareSummary => Firmware.Count == 0 ? "No firmware found in " + platform.DriverStore :
-        $"{Firmware.Sum(p => p.Found.Count)} files, {FirmwareSize / 1e6:0.0} MB from {platform.DriverStore}";
-
-    public void FindFirmware()
-    {
-        Firmware.Clear();
-        foreach (var p in FirmwareCollector.Find(platform.DriverStore, hardware?.Devices ?? []))
-        {
-            Firmware.Add(p);
-            Log.Info($"Firmware {p.Folder} ({p.Label}): {(p.Complete ? "complete" : "INCOMPLETE")}, " +
-                     string.Join(", ", p.Found.Select(f => $"{f.Name} ({f.Size})").Take(6)) +
-                     (p.Found.Count > 6 ? $" and {p.Found.Count - 6} more" : ""));
-        }
-        ChangedAll();
-    }
-
     // ---------- Next steps ----------
 
     public string SecureBootText =>
         "Turn Secure Boot off in this computer's firmware settings (often F2 or Del as it starts, or Windows' Advanced startup > UEFI Firmware Settings).";
+    public string FirmwareNote => BitLocker.Encrypted
+        ? "C: is still encrypted. Before installing next to Windows, turn BitLocker off and let C: decrypt, or Omarchy's installer won't use the free space there. " +
+          "On a laptop Omarchy has no firmware package for, the installer also can't copy the firmware out of an encrypted Windows."
+        : "Omarchy's installer brings this computer's firmware; nothing else is needed.";
+    public bool FirmwareNoteWarns => BitLocker.Encrypted;
     public string BootFromUsbText =>
         "Start from the stick: choose it in the firmware's boot menu (often F12 as it starts), or put it first in the boot order.";
 
@@ -275,10 +255,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     ReleasedImage? release;
     bool releaseChecked;
     public string ReleaseText => release is not null ? $"{release.IsoName}  ·  {release.Size / 1e9:0.0} GB"
-        : releaseChecked ? "No published installer found" : "Looking for the latest installer…";
+        : releaseChecked ? "No Snapdragon ISO found for Omarchy's latest release" : "Looking for Omarchy's latest Snapdragon ISO…";
     public bool CanDownload => release is not null && !Busy;
     public string? ImagePath { get; private set; }
-    public string ImageText => ImagePath is null ? "No installer image chosen yet" : $"Using {ImagePath}";
+    public string ImageText => ImagePath is null ? "No ISO chosen yet" : $"Using {ImagePath}";
 
     double progress;
     public double Progress { get => progress; set { progress = value; Changed(); } }
@@ -289,15 +269,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             release = await ImageSource.FindLatestAsync(CancellationToken.None);
-            if (release is null) Error = "No installer has been published yet. Choose an ISO file instead.";
-        }
-        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
-        {
-            Error = "No installer has been published yet. Choose an ISO file instead.";
+            if (release is null) Error = $"Omarchy's latest release has no Snapdragon ISO on {ImageSource.IsoHost} yet. Choose an ISO file instead.";
         }
         catch (Exception e)
         {
-            Error = $"Could not reach GitHub ({e.Message}). Choose an ISO file instead.";
+            Error = $"Could not find Omarchy's latest release ({e.Message}). Choose an ISO file instead.";
         }
         releaseChecked = true;
         ChangedAll();
@@ -310,15 +286,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             Directory.CreateDirectory(platform.DownloadFolder);
             var path = Path.Combine(platform.DownloadFolder, release.IsoName);
-            ProgressText = "Downloading and checking the installer";
+            ProgressText = $"Downloading and checking {release.IsoName}";
             await ImageSource.DownloadAsync(release, path, new Progress<double>(p => Progress = p), ct);
             ImagePath = path;
         });
     }
 
+    /// A chosen ISO that isn't named as Omarchy's Snapdragon ISO still gets
+    /// written; this says what to expect.
+    public bool ImageUnexpected => ImagePath is { } p && !ImageSource.IsSnapdragonIso(p);
+    public string ImageWarning =>
+        "This isn't named like Omarchy's Snapdragon ISO (omarchy-<version>-snapdragon.iso). " +
+        "Other images, such as Omarchy's x86 or plain aarch64 ISO, may not start on this laptop. It will be written as it is.";
+
     public void UseLocalImage(string path)
     {
-        Log.Info($"Image: {path} ({new FileInfo(path).Length} bytes)");
+        Log.Info($"Image: {path} ({new FileInfo(path).Length} bytes){(ImageSource.IsSnapdragonIso(path) ? "" : ", not named as a Snapdragon ISO")}");
         ImagePath = path;
         Error = null;
         ChangedAll();
@@ -331,9 +314,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public UsbDisk? SelectedDisk { get => selectedDisk; set { selectedDisk = value; ChangedAll(); } }
     public bool NoDisks => Disks.Count == 0;
 
-    /// The smallest stick the image fits on. Images have outgrown 8 GB
-    /// sticks (2026.11.18 is 9.6 GB), so this follows the image chosen.
-    long MinStickBytes => Math.Max(8_000_000_000, ImagePath is { } p && File.Exists(p) ? new FileInfo(p).Length : 0);
+    /// The smallest stick the image fits on: the image itself, as nothing
+    /// else goes on the stick. 8 GB until one is chosen.
+    long MinStickBytes => ImagePath is { } p && File.Exists(p) ? new FileInfo(p).Length : 7_680_000_000;
     /// The size sticks are sold in that holds it.
     public string MinStickText => $"{new[] { 8, 16, 32, 64, 128 }.FirstOrDefault(gb => gb * 0.96e9 >= MinStickBytes, 256)} GB";
     public string StickPrompt => $"Plug in a USB stick of {MinStickText} or more. Everything on it will be erased.";
@@ -380,10 +363,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ? "No unallocated space next to Windows yet. Omarchy needs at least 20 GB to go there."
             : $"Only {Partition.DiskFree / 1e9:0} GB of unallocated space next to Windows. Omarchy needs at least 20 GB to go there.";
 
-    public BitLockerState BitLocker { get; private set; } = new(false, []);
+    public BitLockerState BitLocker { get; private set; } = BitLockerState.None;
+    public string ReplaceFirmwareNote => BitLocker.Encrypted
+        ? "Omarchy installs this laptop's firmware from its own package. If Omarchy has no package for this model yet, the installer copies the firmware out of Windows' drivers before it erases the disk, which it can't do while BitLocker is on (see below)."
+        : "Omarchy installs this laptop's firmware from its own package. If Omarchy has no package for this model yet, the installer copies the firmware out of Windows' drivers before it erases the disk.";
+    public string BitLockerStatus => BitLocker.Conversion switch
+    {
+        BitLockerConversion.Decrypting => $"Windows is decrypting C: ({BitLocker.EncryptedPercent}% still encrypted). It goes on in the background; choose Check again when it is done.",
+        BitLockerConversion.Encrypting => $"Windows is still encrypting C: ({BitLocker.EncryptedPercent}% so far). Turn BitLocker off to stop it and decrypt C:.",
+        BitLockerConversion.Paused => $"C: is {BitLocker.EncryptedPercent}% encrypted, and Windows has paused converting it.",
+        _ => "C: is encrypted with BitLocker.",
+    };
+    /// Saving the key matters while C: is encrypted, even with protection
+    /// paused: it comes back after the paused starts.
+    public bool ShowRecoveryKey => BitLocker.Encrypted && BitLocker.RecoveryKeys.Count > 0;
     public string RecoveryKeys => string.Join("\n", BitLocker.RecoveryKeys.Select(k => k.Password));
-    bool keySaved;
-    public bool KeySaved { get => keySaved; set { keySaved = value; ChangedAll(); } }
 
     public async Task CheckWindowsAsync()
     {
@@ -391,7 +385,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             await CheckDiskAsync();
             BitLocker = await platform.GetBitLockerAsync(CancellationToken.None);
-            Log.Info($"BitLocker on C:: {(BitLocker.On ? "on" : "off")}, {BitLocker.RecoveryKeys.Count} recovery key(s)");
+            Log.Info($"BitLocker on C:: protection {(BitLocker.On ? "on" : "off")}, {BitLocker.EncryptedPercent}% encrypted ({BitLocker.Conversion}), {BitLocker.RecoveryKeys.Count} recovery key(s)");
         }
         catch (Exception e)
         {
@@ -432,10 +426,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public ObservableCollection<LogLine> CreateLog { get; } = [];
     public string Summary => SelectedDisk is null ? "" :
-        $"Erase {SelectedDisk.Description} and write {Path.GetFileName(ImagePath)} to it, with this computer's firmware.\n" +
+        $"Erase {SelectedDisk.Description} and write {Path.GetFileName(ImagePath)} to it.\n" +
+        (ImageUnexpected ? "It isn't named like Omarchy's Snapdragon ISO, so it may not start this laptop.\n" : "") +
         Plan switch
         {
-            WindowsPlan.Keep => "Windows stays. Nothing else on this computer changes; in Omarchy's installer, choose the free space next to Windows or another drive.",
+            WindowsPlan.Keep => "Windows stays. Nothing else on this computer changes; in Omarchy's installer, choose the free space next to Windows or another drive." +
+                (BitLocker.Encrypted ? "\nC: is still encrypted: Omarchy's installer won't use the free space next to Windows until BitLocker is off and C: has decrypted." : ""),
             _ => "Nothing else on this computer changes now; Omarchy's installer erases Windows' disk when you choose it there.",
         } +
         (WindowsStays && BitLocker.On ? "\nPause BitLocker for the next 3 starts, while Secure Boot is turned off and Omarchy is installed." : "");
@@ -478,11 +474,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ProgressText = "Writing and checking the stick";
             await platform.WriteImageAsync(image, disk, new Progress<double>(p => Progress = p), ct);
             Done("Installer written and read back intact");
-
-            Note("Copying this computer's firmware onto the stick");
-            var volume = await platform.MountFirmwareVolumeAsync(disk, ct);
-            await Task.Run(() => FirmwareCollector.CopyTo(Firmware, volume), ct);
-            Done($"{Firmware.Sum(p => p.Found.Count)} firmware files copied to {volume}");
 
             await platform.EjectAsync(disk, ct);
             Done("The stick is ready");
@@ -598,8 +589,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     /// The firmware in every driver package installed from outside Windows'
     /// own image, in use or not, for Are we ARM yet's private store. A report
-    /// sends it along unless the box is cleared; the stick offers it at the
-    /// end, and so does Share it when it wasn't sent.
+    /// sends it along unless the box is cleared; Next steps offers it once the
+    /// stick is made, and so does Share it when it wasn't sent.
     IReadOnlyList<FirmwarePackage> offered = [];
     public bool OffersFirmware => offered.Count > 0;
     public bool Sending { get; private set; }
@@ -813,7 +804,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         switch (Current)
         {
             case Steps.Machine: await CheckMachineAsync(); break;
-            case Steps.Firmware: FindFirmware(); break;
             case Steps.Installer: if (release is null) await FindReleaseAsync(); break;
             case Steps.Stick: await ListDisksAsync(); break;
             case Steps.Windows: await CheckWindowsAsync(); break;

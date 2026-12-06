@@ -3,7 +3,7 @@ namespace OmarchyArmInstaller.Platform;
 /// Stands in for Windows when the installer runs on Linux: a machine with
 /// BitLocker on and one USB stick, and every write only simulated. The
 /// driver store is real when OMARCHY_DEMO_DRIVER_STORE points at one (the
-/// Windows partition mounted from Linux), so the firmware step shows real files.
+/// Windows partition mounted from Linux), so the firmware offer counts real files.
 public sealed class DemoPlatform : IPlatform
 {
     public bool IsDemo => true;
@@ -23,7 +23,8 @@ public sealed class DemoPlatform : IPlatform
         Task.FromResult<IReadOnlyList<UsbDisk>>([new UsbDisk(2, "SanDisk Ultra USB 3.0", 31_008_000_000, "4C530001")]);
 
     public Task<BitLockerState> GetBitLockerAsync(CancellationToken ct) =>
-        Task.FromResult(new BitLockerState(true, [("{1A2B3C4D-0000-0000-0000-000000000000}", "123456-234567-345678-456789-567890-678901-789012-890123")]));
+        Task.FromResult(Environment.GetEnvironmentVariable("OMARCHY_DEMO_BITLOCKER") == "off" ? BitLockerState.None
+            : new BitLockerState(true, true, 100, BitLockerConversion.Done, [("{1A2B3C4D-0000-0000-0000-000000000000}", "123456-234567-345678-456789-567890-678901-789012-890123")]));
 
     /// OMARCHY_DEMO_FREE_GB is the unallocated space found (default 96);
     /// each check adds 64 GB, as if the user had just shrunk C:.
@@ -52,13 +53,6 @@ public sealed class DemoPlatform : IPlatform
             await Task.Delay(40, ct);
             progress.Report(i / 100.0);
         }
-    }
-
-    public Task<string> MountFirmwareVolumeAsync(UsbDisk disk, CancellationToken ct)
-    {
-        var path = Path.Combine(DownloadFolder, "OMARCHY_FW");
-        Directory.CreateDirectory(path);
-        return Task.FromResult(path);
     }
 
     public Task EjectAsync(UsbDisk disk, CancellationToken ct) => Task.CompletedTask;

@@ -117,6 +117,7 @@ public partial class MainWindow : Window
 
     void OpenDiskManagement(object? sender, RoutedEventArgs e) => model.OpenDiskManagement();
     async void CheckDisk(object? sender, RoutedEventArgs e) => await model.CheckDiskAsync();
+    async void CheckWindows(object? sender, RoutedEventArgs e) => await model.CheckWindowsAsync();
 
     async void SaveKey(object? sender, RoutedEventArgs e)
     {
