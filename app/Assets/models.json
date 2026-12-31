@@ -1,5 +1,5 @@
 {
- "source": "systemd main src/boot/hwids/aa64 and omacom/omarchy-pkgs master pkgbuilds/linux-omarchy-dtbs",
+ "source": "systemd v262.2 src/boot/hwids/aa64 and omacom/omarchy-pkgs 77765be39 pkgbuilds/linux-omarchy-dtbs",
  "models": [
   {
    "file": "glymur-anduril-bluechip.json",
@@ -194,6 +194,24 @@
    ]
   },
   {
+   "file": "glymur-samsung-galaxy-book6-edge.json",
+   "name": "Samsung Galaxy Book6 Edge (16 inch, X2E-88-100)",
+   "compatible": "samsung,galaxy-book6-edge-16",
+   "hwids": [
+    "057b0661-0ea9-57a3-bd6f-5025d8080a66",
+    "09be0b55-e2e6-57b0-8908-5b10bea5a34e",
+    "4814ecd1-ea5b-5982-ba17-16148466197c",
+    "558d9176-3f3d-574b-895f-869bd50c335c",
+    "5b955977-b320-51a7-b71f-cd988db9e1d0",
+    "760af4de-8fd7-577d-ae3c-e3848d5f46c7",
+    "82e1a922-a0e1-5e6f-8ea6-d40e7d035c7f",
+    "ac25ca72-707c-5bdf-8b8b-96561f3b37ad",
+    "deea9f7b-0abd-5991-a51e-b868be811cdd",
+    "e72f599e-cdd7-546c-aafe-df2312faa337",
+    "ed115ea6-ab6d-510a-a6e6-3880a310b340"
+   ]
+  },
+  {
    "file": "kalambo-hp-omnibook-5-14-he1xxx.json",
    "name": "HP OmniBook 5 14-he1",
    "compatible": "hp,omnibook-5-14-he1xxx",
@@ -343,15 +361,37 @@
    ]
   },
   {
+   "file": "mahua-microsoft-surface-pro-12th-edition-lcd.json",
+   "name": "Microsoft Surface Pro 12th Edition (Snapdragon, LCD)",
+   "compatible": "microsoft,surface-pro-12th-edition-lcd",
+   "hwids": [
+    "0b444246-e146-5126-be30-516ff54c6f7d",
+    "1135ab4e-c4fc-5863-86dc-471bf3487e31",
+    "952fee75-0e78-53eb-be8e-dfa23ae11d71",
+    "9ef8ea13-6649-571e-9a8d-c4974e5815be",
+    "fd553cbb-1d80-51c9-8a73-090417e14c09"
+   ]
+  },
+  {
    "file": "mahua-microsoft-surface-pro-12th-edition.json",
    "name": "Microsoft Surface Pro 12th Edition (Snapdragon)",
    "compatible": "microsoft,surface-pro-12th-edition",
    "hwids": [
     "025fa00e-7b4e-52b4-b944-c3594e7bd5dd",
+    "043210a4-af8a-5636-89eb-841d4831dc44",
+    "20089ff5-a2ae-545c-96ff-bef655bbc7f4",
     "2cb60605-dd88-5cd1-be39-ffe0403fed02",
+    "40bd2919-9746-562c-9820-f2889c5a8f54",
+    "48846599-2a5b-5407-9f54-d25d828513f7",
+    "604085e2-b6d8-56d0-a189-ee10cd5c63bd",
+    "77646a68-d988-56ae-a247-1f6181ee5a14",
+    "7dc9bd4f-05c7-5c14-a19a-fcf39e147fe0",
     "977ddc72-2f26-5cd5-9b99-bb0cade87846",
+    "9855103c-9033-551c-886c-fbc691b8eb1b",
+    "acabf3bf-2cbf-538e-bf59-d7082bcc27f8",
     "acfec04d-274f-589e-ac72-c3defc92ee0c",
     "bd8bb66f-bc54-5034-a2d9-e4494cb5c7f1",
+    "d2c74220-dd0f-5bee-9eb6-17b7e4db6e13",
     "e28782dd-88ea-50c5-be98-c2e359138487"
    ]
   },
@@ -489,6 +529,33 @@
     "a54a6088-39f5-5405-b6c8-12050923fec6",
     "a73f6cf8-b466-50e4-8260-dc756c2cd349",
     "f848821b-6fcf-551d-a485-1c5022972e6c"
+   ]
+  },
+  {
+   "file": "sc7280-hp-omnibook-3-16-ct0.json",
+   "name": "HP OmniBook 3 Laptop 16-ct0xxx",
+   "compatible": "hp,omnibook-3-16-ct0",
+   "hwids": [
+    "015bf4ad-625d-5f13-b1c8-d91e23969ce9",
+    "0d636bff-362c-56c5-b0d4-61da85c262c8",
+    "121b925d-79f6-5f99-8ac8-e4c87721fce4",
+    "1a7fd50c-3a81-5b8e-a4f8-8f21648fdd72",
+    "2113f058-88a8-5818-b812-f2540cc4b873",
+    "5c935299-d7f5-58ff-a3b6-811752a1726f",
+    "5eff0eae-71a2-5342-8b39-6df029f3282c",
+    "61095d7d-9a77-5169-a276-ef604ca88e60",
+    "65ba0acd-04e1-5aaa-a6dd-8d377d6e6ef2",
+    "6c3203da-52cb-58c9-9f35-ed8330856ce1",
+    "6d356c7d-d619-5e13-8f3d-2217c69688da",
+    "89c1e486-aa63-5dfe-9972-c067eed9596f",
+    "98cda6c6-d20a-597f-89aa-4e2d4cd383af",
+    "a0f5fba7-7718-5098-8dbf-6a98d1cc0ecb",
+    "a386f8e4-a9bc-5106-9b3b-384f20f4ab91",
+    "aa6aabc1-159d-5330-9248-e374fd32cbc4",
+    "b267efb4-aa5f-5791-8ff0-46b63ec8d0d1",
+    "cdb242cb-4d3f-5c2f-a53c-2a3d1cacc0e5",
+    "fdb0248f-bf2c-5884-8724-8eecadc219b6",
+    "fe677703-82d5-509f-a5e9-e9120cb05b31"
    ]
   },
   {
@@ -1426,6 +1493,15 @@
    ]
   },
   {
+   "file": "x1p42100-asus-vivobook-s14-lcd.json",
+   "name": "ASUS Vivobook S 14 S3407QA (LCD)",
+   "compatible": "asus,vivobook-s14-s3407qa-lcd",
+   "hwids": [
+    "1e8c254e-e554-500b-9552-70ed1d4feb4e",
+    "4300a5b5-6c5a-589e-9668-a7877d4e88ca"
+   ]
+  },
+  {
    "file": "x1p42100-asus-vivobook-s14.json",
    "name": "ASUS Vivobook S14 S3407QA",
    "compatible": "asus,vivobook-s14-s3407qa",
@@ -1530,11 +1606,23 @@
    "name": "Dell Inspiron 14 5441 (X1P-42-100)",
    "compatible": "dell,purwa-inspiron-14-plus-5441",
    "hwids": [
+    "0f0af504-ffe8-5467-8bb6-1f9264c0dd0f",
+    "0f494011-e802-510e-8134-d6770c153adf",
     "11c02816-fd4f-554c-945d-06331bb5089a",
     "292909ae-0328-5ee8-b965-f8d64266ea1f",
     "3d8cd946-63d3-5ec7-8ebf-211a41be8d3e",
+    "3e6ea0af-af3b-5d85-b760-63adf6355e75",
     "402dea86-8a39-50fc-84b4-2e373e1bb25a",
-    "f110a06d-0540-5b88-9dab-25f4f1f2073d"
+    "8afa7d9f-3f01-582d-a186-7bd542298f91",
+    "8c278044-0423-535d-91fb-b9f737c3773a",
+    "adff40e6-76ea-596b-b37f-d4cb9e273222",
+    "be47367f-a666-5bc3-aa35-ef681c846099",
+    "c4327e0d-24d9-5f4f-bda7-e6e0f946f34c",
+    "c97daef6-221d-5565-974a-9e14acc519bd",
+    "d8bc7a2f-05f0-5983-abb2-b0ffcbe47bf4",
+    "d99b548c-4145-5ef9-af27-3dff731f8512",
+    "f110a06d-0540-5b88-9dab-25f4f1f2073d",
+    "f2d7abf1-668c-5adf-94f8-5231d3f92e0f"
    ]
   },
   {
@@ -1721,6 +1809,16 @@
    ]
   },
   {
+   "file": "x1p42100-lenovo-ideapad-slim5x-lcd.json",
+   "name": "LENOVO IdeaPad Slim 5 14Q8X9 (LCD)",
+   "compatible": "lenovo,ideapad-slim5x-lcd",
+   "hwids": [
+    "2f8500c2-c620-538a-996e-af4c8b4ff5d4",
+    "537915b2-cb53-538f-82db-6441dc40450c",
+    "f8f17491-7637-56d6-a368-2a3e1610fe8f"
+   ]
+  },
+  {
    "file": "x1p42100-lenovo-thinkbook-16.json",
    "name": "LENOVO ThinkBook 16 G7 QOY",
    "compatible": "lenovo,thinkbook-16",
@@ -1825,11 +1923,15 @@
    "name": "Dell Inspiron 14 5441",
    "compatible": "dell,inspiron-14-plus-5441",
    "hwids": [
+    "3528b670-da67-5665-8a08-a122a99dc3fa",
     "3ab0bff8-9444-58e8-9130-eb9469bb0078",
     "5e6923e9-1305-5d37-b507-953cf63f106c",
     "60620447-0951-5151-8768-e9bca54efaff",
+    "7223fb22-3965-51b6-ba75-5413c11e23d6",
+    "771df721-9a0c-5909-b4f4-85f7242986cf",
     "7f89e5f5-d13c-5489-a568-af56ff6fdbed",
-    "9cf40b57-a3da-5f9c-8811-efe1b5d32e93"
+    "9cf40b57-a3da-5f9c-8811-efe1b5d32e93",
+    "a625fbe7-d5a7-5ccf-86cf-1e70c6f9d2aa"
    ]
   },
   {
