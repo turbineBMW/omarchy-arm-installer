@@ -6,7 +6,10 @@ the trees it carries before systemd lists them (omacom/omarchy-pkgs,
 pkgbuilds/linux-omarchy-dtbs). Both land in the same directory on the
 image, so systemd-stub picks from either.
 
-  bin/update-models [REF]      # a systemd tag or branch, default main
+  bin/update-models [REF] [OMARCHY_REF]
+      # REF is a systemd tag or branch, default main. OMARCHY_REF is an omarchy-pkgs
+      # commit, default master. The app writes the stable ISO, so give the systemd tag and
+      # the commit of the linux-omarchy-dtbs version that the stable channel has.
 """
 
 import json
@@ -16,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ref = sys.argv[1] if len(sys.argv) > 1 else "main"
+omarchy_ref = sys.argv[2] if len(sys.argv) > 2 else "master"
 
 
 def get(url):
@@ -43,7 +47,7 @@ def devicetree_models(listing):
 models = {}
 sources = [
     get(f"https://api.github.com/repos/systemd/systemd/contents/src/boot/hwids/aa64?ref={ref}"),
-    get(f"https://api.github.com/repos/{OMARCHY_KERNEL}/contents/{OMARCHY_KERNEL_DIR}?ref=master"),
+    get(f"https://api.github.com/repos/{OMARCHY_KERNEL}/contents/{OMARCHY_KERNEL_DIR}?ref={omarchy_ref}"),
 ]
 for listing in sources:
     for name, data in devicetree_models(listing):
@@ -61,6 +65,6 @@ for model in models:
     model["hwids"] = sorted(model["hwids"])
 
 out = ROOT / "app" / "Assets" / "models.json"
-source = f"systemd {ref} src/boot/hwids/aa64 and {OMARCHY_KERNEL} master {OMARCHY_KERNEL_DIR}"
+source = f"systemd {ref} src/boot/hwids/aa64 and {OMARCHY_KERNEL} {omarchy_ref} {OMARCHY_KERNEL_DIR}"
 out.write_text(json.dumps({"source": source, "models": models}, indent=1) + "\n")
 print(f"{len(models)} models -> {out.relative_to(ROOT)}")
